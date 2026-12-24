@@ -10,6 +10,8 @@ Exécutez la commande
 ```py -m pip install -r requirements.txt```
 pour installer les dépendances.
 
+Ensuite, lancez le programme setup.py qui vous demandera les questions nécessaires pour l'authentification.
+
 # Documentation
 **Initialisez d'abord un objet EcoleDirecte() avec l'identifiant et le mot de passe**
 ```python
