@@ -76,7 +76,7 @@ La fonction retournera une liste contenant tous les cours (non classés par heur
 ]
 ```
 
-*La documentation est actuellement incomplète /!\*
+*/!\ La documentation est actuellement incomplète*
 
 # Attention
 Ce projet n'est ni affilié, ni associé, ni approuvé par ÉcoleDirecte ou Aplim.
