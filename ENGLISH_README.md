@@ -22,6 +22,9 @@ from py_ecoledirecte import *
 ed = EcoleDirecte(login="[username]", password="[password]", cache_session=True)
 ```
 
+> [!NOTE]
+> If you want to *disable* logs, you can set ```pyecoledirecte.main.enable_logs``` to ```False```
+
 > [!IMPORTANT]
 > Setting ```cache_session``` to ```True``` is very strongly recommended. It saves your sessions, so you don't have to log in too often. With the ```ed.from_cached()``` function, you can reload the last saved session. ```ed.from_cached()``` returns ```True``` or ```False```, depending on whether the session is valid. If it's False, the session has expired, so you need to re-authenticate (see **Authentication** below).
 
