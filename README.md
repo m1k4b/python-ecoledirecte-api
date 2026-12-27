@@ -1,4 +1,8 @@
 # Python Ecole Directe
+
+> [!NOTE]
+> The readme is also [in English](https://github.com/m1k4b/python-ecoledirecte-api/blob/main/ENGLISH_README.md)
+
 Python Ecole Directe est une API non officielle pour EcoleDirecte, écrite en Python.
 
 Aussi sur [PyPi](https://pypi.org/project/py-ecoledirecte/) !
