@@ -30,7 +30,10 @@ ed = EcoleDirecte(login="[identifiant]", password="[motdepasse]", cache_session=
 > Si vous souhaitez *désactiver* les logs, vous pouvez appeler ```pyecoledirecte.set_logs(False)```
 
 > [!IMPORTANT]
-> Il est très fortement recommendé de définir ```cache_session``` sur ```True```. Cela enregistre les sessions, et donc évite de devoir se connecter trop souvent. À l'aide de la fonction ```ed.from_cached()```, vous pouvez recharger la dernière session enregistrée. ```ed.from_cached()``` renvoie ```True``` ou ```False```, ce qui correspond à la validité de la session. Si False, la session est expirée, alors re-authentifiez-vous (voir l'**authentification** ci-dessous) 
+> Il est très fortement recommendé de définir ```cache_session``` sur ```True```. Cela enregistre les sessions, et donc évite de devoir se connecter trop souvent. 
+> 
+> À l'aide de la fonction ```ed.from_cached()```, vous pouvez recharger la dernière session enregistrée. 
+> Si la session mise en cache est expirée/invalide, ou qu'aucune session n'a été mise en cache, une erreur ```py_ecoledirecte.main.InvalidCachedSessionError``` sera levée.
 
 **Authentification**
 
