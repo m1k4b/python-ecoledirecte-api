@@ -1,7 +1,7 @@
 # Python Ecole Directe
 Python Ecole Directe is an unofficial API for EcoleDirecte, written in Python.
 
-Also on [GitHub](https://github.com/m1k4b/python-ecoledirecte-api)!
+Also on [PyPi](https://pypi.org/project/py-ecoledirecte/)!
 
 # Features
 Python Ecole Directe gives you access to features of the EcoleDirecte website, such as your timetable or your grades.
