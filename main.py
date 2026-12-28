@@ -3,20 +3,18 @@ import requests
 import json
 import urllib
 import base64
-import urllib3
 from datetime import datetime
 import bs4
 from PIL import Image
 import io
 import os
-import sys
 import colorama
+from cryptography.fernet import Fernet
+import hashlib
 
 enable_logs = True
 enable_debug_logs = False
 verify_requests = True
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 colorama.init(autoreset=True)
 
@@ -111,7 +109,7 @@ class EcoleDirecte:
         def __init__(self, data):
             self.data = data
 
-    def __init__(self, login: str, password: str, cache_session: bool = False):
+    def __init__(self, login: str, password: str, cache_session: bool = False, secret_key: str=""):
         self.username = login
         self.password = password
 
@@ -129,6 +127,8 @@ class EcoleDirecte:
         self.student_data = None
 
         self.cache_session = cache_session
+        self.secret_key = self.generate_key(secret_key)
+        self.cipher = Fernet(self.secret_key)
 
         self.HOME_DIRECTORY = os.path.expanduser("~")
         self.LIB_DIRECTORY = os.path.join(self.HOME_DIRECTORY, "py_ecoledirecte")
@@ -145,18 +145,29 @@ class EcoleDirecte:
             "x_token",
             "cookies",
             "username",
-            "password"
         ]
 
     def session_file_exists(self):
         return os.path.exists(os.path.join(self.LIB_DIRECTORY, f"{self.username}.session"))
 
+    @staticmethod
+    def generate_key(raw_key: str):
+        return base64.urlsafe_b64encode(
+            hashlib.sha256(raw_key.encode()).digest()
+        )
+
+    def _encrypt(self, string):
+        return self.cipher.encrypt(string.encode("utf-8"))
+
+    def _decrypt(self, binary: bytes):
+        return self.cipher.decrypt(binary).decode("utf-8")
+
     def from_cached(self):
         if not self.session_file_exists():
             raise InvalidCachedSessionError(f"aucune session avec l'identifiant {self.username} n'a été mise en cache")
 
-        with open(os.path.join(self.LIB_DIRECTORY, f"{self.username}.session"), "r", encoding="utf-8") as f:
-            data = json.load(f)
+        with open(os.path.join(self.LIB_DIRECTORY, f"{self.username}.session"), "rb") as f:
+            data = json.loads(self._decrypt(f.read()))
 
         for attr, value in data.items():
             if attr not in ["student_data"]:
@@ -188,7 +199,7 @@ class EcoleDirecte:
 
     def _save_session(self):
         if self.cache_session:
-            with open(os.path.join(self.LIB_DIRECTORY, f"{self.username}.session"), "w", encoding="utf-8") as f:
+            with open(os.path.join(self.LIB_DIRECTORY, f"{self.username}.session"), "wb") as f:
                 data = {}
                 for attr in self.SAVE_VALUES:
                     data[attr] = getattr(self, attr)
@@ -196,7 +207,8 @@ class EcoleDirecte:
                 if self.student_data is not None:
                     data["student_data"] = self.student_data.data
 
-                json.dump(data, f, indent=4)
+                json_dump = json.dumps(data, indent=4)
+                f.write(self._encrypt(json_dump))
 
     def string_cookies(self):
         return "; ".join([name + "=" + value for name, value in self.cookies.items()])
