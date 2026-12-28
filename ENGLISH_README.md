@@ -439,5 +439,24 @@ You can use ```ed.get_notes()```, which will return a dictionary like this:
 }
 ```
 
+**Calculating the overall average**
+
+On a student account, EcoleDirecte doesn't provide the overall average.
+However, it can be calculated, since all the grades received are available, even on a student account.
+
+You could retrieve the grades with `ed.get_notes()` and calculate the overall average manually, but the built-in `ed.calculate_moyenne(period_code: str, prevent_from_zero_division: bool = True)` function makes this easier and faster.
+
+```python
+moyenne = ed.calculate_moyenne("A002") # A002 is the period code for the second term
+print(moyenne)
+```
+
+*Output:*
+```python
+18.33
+```
+
+And there you go! You now have your overall average!
+
 > [!WARNING]
 > This project is not affiliated with, associated with, or endorsed by ÉcoleDirecte or Aplim.
