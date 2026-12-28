@@ -12,13 +12,29 @@ import os
 import sys
 import colorama
 
+enable_logs = True
+enable_debug_logs = False
+verify_requests = True
+
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 colorama.init(autoreset=True)
 
+def set_logs(new_value: bool):
+    global enable_logs
+    enable_logs = new_value
+
+def set_debug_logs(new_value: bool):
+    global enable_debug_logs
+    enable_debug_logs = new_value
+    
+def set_verify_requests(new_value: bool):
+    global verify_requests
+    verify_requests = new_value
+
 def setup(ignore_skipping=False):
     if os.path.exists("2fa_config.txt") and not ignore_skipping:
-        print("Setup skipped because the file already exists")
+        if enable_logs: print("Setup skipped because the file already exists")
         return
 
     questions = [
@@ -39,6 +55,15 @@ def setup(ignore_skipping=False):
         f.write("\n".join(lines))
 
     print("Setup terminé avec succès !")
+
+class LoginError(Exception):
+    pass
+
+class NoSetupFileError(Exception):
+    pass
+
+class InvalidCachedSessionError(Exception):
+    pass
 
 class EcoleDirecte:
     class Questions:
@@ -67,8 +92,7 @@ class EcoleDirecte:
             }
 
             if not os.path.exists("2fa_config.txt"):
-                print("Fichier de configuration 2fa_config.txt introuvable. Appelez la fonction setup() ")
-                sys.exit()
+                raise NoSetupFileError("le fichier de configuration des questions de 2fa (2fa_config.txt) est absent : call pyecoledirecte.setup()")
 
             config = open("2fa_config.txt", "r", encoding="utf-8").read().split("\n")
             for [question, answer] in [qa.split("=") for qa in config]:
@@ -79,7 +103,7 @@ class EcoleDirecte:
             words = question.split(" ")
             for question_title, question_data in self.questions.items():
                 if all([keyword in words for keyword in question_data["keywords"]]):
-                    print(f"DETECTED QUESTION TYPE {question_title}")
+                    if enable_debug_logs: print(f"DETECTED QUESTION TYPE {question_title}")
                     return base64.b64encode(question_data["response"].encode()).decode()
             return None
 
@@ -124,7 +148,13 @@ class EcoleDirecte:
             "password"
         ]
 
-    def from_cached(self, disable_warnings=False):
+    def session_file_exists(self):
+        return os.path.exists(os.path.join(self.LIB_DIRECTORY, f"{self.username}.session"))
+
+    def from_cached(self):
+        if not self.session_file_exists():
+            raise InvalidCachedSessionError(f"aucune session avec l'identifiant {self.username} n'a été mise en cache")
+
         with open(os.path.join(self.LIB_DIRECTORY, f"{self.username}.session"), "r", encoding="utf-8") as f:
             data = json.load(f)
 
@@ -135,14 +165,13 @@ class EcoleDirecte:
                 self.student_data = self.Student(value)
 
         status = self.ping()
-        if not disable_warnings and not status:
-            print(colorama.Fore.RED + "from_cached(): session invalide. Un autre login() est nécessaire")
-        return status
+        if not status:
+            raise InvalidCachedSessionError("la session est expirée : re-authentifiez-vous")
 
     def save_tokens(self, res):
         for n, value in dict(res.cookies).items():
             if not n in self.cookies:
-                print(f"New cookie : {n}={value}")
+                if enable_debug_logs: print(f"New cookie : {n}={value}")
             if n.lower() == "gtk":
                 self.x_gtk = value
             self.cookies[n] = value
@@ -173,7 +202,7 @@ class EcoleDirecte:
         return "; ".join([name + "=" + value for name, value in self.cookies.items()])
 
     def _load_page(self, add="/"):
-        r = requests.get(f'https://www.ecoledirecte.com{add}', verify=False)
+        r = requests.get(f'https://www.ecoledirecte.com{add}', verify=verify_requests)
         self.save_tokens(r)
 
     def get_base_headers(self):
@@ -200,11 +229,11 @@ class EcoleDirecte:
         return True
 
     def login(self):
-        r = requests.get("https://api.ecoledirecte.com/v3/login.awp?gtk=1&v=4.104.9", verify=False, headers=self.get_base_headers())
+        r = requests.get("https://api.ecoledirecte.com/v3/login.awp?gtk=1&v=4.104.9", verify=verify_requests, headers=self.get_base_headers())
 
         self.save_tokens(r)
 
-        r = requests.post("https://api.ecoledirecte.com/v3/login.awp?v=4.104.9", verify=False, headers=self.get_base_headers(), data={"data": json.dumps({
+        r = requests.post("https://api.ecoledirecte.com/v3/login.awp?v=4.104.9", verify=verify_requests, headers=self.get_base_headers(), data={"data": json.dumps({
             "identifiant": self.username,
             "motdepasse": urllib.parse.quote(self.password),
             "isReLogin": False,
@@ -212,16 +241,19 @@ class EcoleDirecte:
             "fa": []
         })})
 
+        if int(r.json()["code"]) not in [250, 200]:
+            raise LoginError(f"login failed ({r.json()["code"]}: {r.json()["message"]})")
+
         self.save_tokens(r)
 
         self._2fa = r.headers["2fa-token"]
 
         req_headers = self.get_base_headers()
 
-        r = requests.post("https://api.ecoledirecte.com/v3/connexion/doubleauth.awp?verbe=get&v=4.104.9", verify=False, headers=req_headers, data={"data": "{}"})
+        r = requests.post("https://api.ecoledirecte.com/v3/connexion/doubleauth.awp?verbe=get&v=4.104.9", verify=verify_requests, headers=req_headers, data={"data": "{}"})
 
         question = base64.b64decode(r.json()["data"]["question"]).decode()
-        print("QUESTION:", question)
+        if enable_debug_logs: print("QUESTION:", question)
 
         questions = self.Questions()
         answer = questions.answer_question(question)
@@ -232,14 +264,14 @@ class EcoleDirecte:
 
         auth_headers = self.get_base_headers()
 
-        r = requests.post("https://api.ecoledirecte.com/v3/connexion/doubleauth.awp?verbe=post&v=4.104.9", verify=False, headers=auth_headers, data={"data": json.dumps({
+        r = requests.post("https://api.ecoledirecte.com/v3/connexion/doubleauth.awp?verbe=post&v=4.104.9", verify=verify_requests, headers=auth_headers, data={"data": json.dumps({
             "choix": answer
         })})
 
         self.cn = r.json()["data"]["cn"]
         self.cv = r.json()["data"]["cv"]
 
-        r = requests.post("https://api.ecoledirecte.com/v3/login.awp?v=4.104.9", verify=False,headers=self.get_base_headers(), data={"data": json.dumps({
+        r = requests.post("https://api.ecoledirecte.com/v3/login.awp?v=4.104.9", verify=verify_requests,headers=self.get_base_headers(), data={"data": json.dumps({
             "identifiant": self.username,
             "motdepasse": urllib.parse.quote(self.password),
             "isReLogin": False,
@@ -264,7 +296,7 @@ class EcoleDirecte:
         return datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
 
     def get_emploi_du_temps(self, time_range: list|tuple):
-        res = requests.post(f"https://api.ecoledirecte.com/v3/E/{self.student_data.data["id"]}/emploidutemps.awp?verbe=get&v=4.104.9", verify=False, headers=self.get_base_headers(), data={
+        res = requests.post(f"https://api.ecoledirecte.com/v3/E/{self.student_data.data["id"]}/emploidutemps.awp?verbe=get&v=4.104.9", verify=verify_requests, headers=self.get_base_headers(), data={
             "data": json.dumps({
                 "dateDebut": time_range[0],
                 "dateFin": time_range[1],
@@ -318,7 +350,7 @@ class EcoleDirecte:
     def get_day_devoir(self, day: str):
         r = requests.post(
             f"https://api.ecoledirecte.com/v3/Eleves/{self.student_data.data["id"]}/cahierdetexte/{day}.awp?verbe=get&v=4.104.9",
-            headers=self.get_base_headers(), data={"data": "{}"}, verify=False)
+            headers=self.get_base_headers(), data={"data": "{}"}, verify=verify_requests)
         self.save_tokens(r)
         if r.json()["code"] == 520:
             return r.json()
@@ -327,7 +359,7 @@ class EcoleDirecte:
     def get_devoirs(self):
         r = requests.post(
             f"https://api.ecoledirecte.com/v3/Eleves/{self.student_data.data["id"]}/cahierdetexte.awp?verbe=get&v=4.104.9",
-            headers=self.get_base_headers(), data={"data": "{}"}, verify=False)
+            headers=self.get_base_headers(), data={"data": "{}"}, verify=verify_requests)
 
         if not "data" in r.json():
             return r.json()
@@ -362,25 +394,25 @@ class EcoleDirecte:
             "forceDownload": 0,
             "idContext": self.student_data.data["id"],
             "typeContext": "E"
-        })}, verify=False)
+        })}, verify=verify_requests)
         filename = document["libelle"] if force_filename is None else force_filename
         with open(filename, "wb") as f:
             f.write(r.content)
         return filename
 
     def get_notes(self):
-        res = requests.post(f"https://api.ecoledirecte.com/v3/eleves/{self.student_data.data["id"]}/notes.awp?verbe=get&v=4.104.9", headers=self.get_base_headers(), verify=False, data={"data": "{}"})
+        res = requests.post(f"https://api.ecoledirecte.com/v3/eleves/{self.student_data.data["id"]}/notes.awp?verbe=get&v=4.104.9", headers=self.get_base_headers(), verify=verify_requests, data={"data": "{}"})
         self.save_tokens(res)
         return res.json()["data"] if "data" in res.json() else res.json()
 
     def get_cloud(self):
-        res = requests.post("https://api.ecoledirecte.com/v3/cloud/E/8891.awp?verbe=get&v=4.104.9", verify=False, headers=self.get_base_headers(), data={"data": json.dumps({"profondeur": 3})})
+        res = requests.post("https://api.ecoledirecte.com/v3/cloud/E/8891.awp?verbe=get&v=4.104.9", verify=verify_requests, headers=self.get_base_headers(), data={"data": json.dumps({"profondeur": 3})})
         #print(json.dumps(json.loads(res.text), indent=4))
         self.save_tokens(res)
         return res.json()["data"] if "data" in res.json() else res.json()
 
     def download_cloud_file(self, file_obj: dict, force_filename=None):
-        res = requests.post("https://api.ecoledirecte.com/v3/telechargement.awp?verbe=get", headers=self.get_base_headers(), verify=False, data={
+        res = requests.post("https://api.ecoledirecte.com/v3/telechargement.awp?verbe=get", headers=self.get_base_headers(), verify=verify_requests, data={
             "leTypeDeFichier": "CLOUD",
             "fichierId": file_obj["id"],
             "tabFichiersIds": "",
@@ -403,7 +435,7 @@ class EcoleDirecte:
         if dest.startswith("\\"):
             dest = dest[1:]
 
-        res = requests.post(f"https://api.ecoledirecte.com/v3/televersement.awp?verbe=post&mode=CLOUD&dest=\\{self.cookies["OGEC_ED_CAS"]}\\E\\{self.student_data.data["id"]}\\{dest}", headers=self.get_base_headers(), verify=False, files={"file": binary_content})
+        res = requests.post(f"https://api.ecoledirecte.com/v3/televersement.awp?verbe=post&mode=CLOUD&dest=\\{self.cookies["OGEC_ED_CAS"]}\\E\\{self.student_data.data["id"]}\\{dest}", headers=self.get_base_headers(), verify=verify_requests, files={"file": binary_content})
         self.save_tokens(res)
 
         return res.json()["data"] if "data" in res.json() else res.json()
@@ -419,5 +451,5 @@ class EcoleDirecte:
 
             data["tabNodes"].append(new)
 
-        res = requests.post(f"https://api.ecoledirecte.com/v3/cloud/E/{self.student_data.data["id"]}/visibility.awp?verbe=delete&v=4.104.9", verify=False, headers=self.get_base_headers(), data={"data": json.dumps(data)})
+        res = requests.post(f"https://api.ecoledirecte.com/v3/cloud/E/{self.student_data.data["id"]}/visibility.awp?verbe=delete&v=4.104.9", verify=verify_requests, headers=self.get_base_headers(), data={"data": json.dumps(data)})
         self.save_tokens(res)
