@@ -64,12 +64,6 @@ class NoSetupFileError(Exception):
 class InvalidCachedSessionError(Exception):
     pass
 
-class EmptySecretKeyError(Exception):
-    pass
-
-class SecretKeyIsntNeeded(Warning):
-    pass
-
 class EcoleDirecte:
     class Questions:
         def __init__(self):
@@ -133,16 +127,19 @@ class EcoleDirecte:
 
         self.student_data = None
 
-        self.cache_session = cache_session
-        self.secret_key = self.generate_key(secret_key)
-        self.cipher = Fernet(self.secret_key)
+        self.cache_session = None
+        self.cipher = None
+        self.secret_key = None
 
-        if cache_session and secret_key == "":
-            raise EmptySecretKeyError("lorsque cache_session est activé, une secret_key est requise")
+        if cache_session:
+            self.secret_key = self.generate_key(self.password)
 
-        if secret_key != "" and not cache_session:
-            msg = "secret_key sert à chiffrer les sessions enregistrées via cache_session. Mais ici, cache_session n'est pas activé donc il est inutile de définir une secret_key"
-            warnings.warn(msg, SecretKeyIsntNeeded)
+            self.cache_session = cache_session
+            self.cipher = Fernet(self.secret_key)
+
+        if secret_key != "":
+            deprecated_warning = "secret_key est déprécié. Désormais, les sessions seront chiffrées via le mot de passe"
+            warnings.warn(deprecated_warning, DeprecationWarning)
 
         self.HOME_DIRECTORY = os.path.expanduser("~")
         self.LIB_DIRECTORY = os.path.join(self.HOME_DIRECTORY, "py_ecoledirecte")
