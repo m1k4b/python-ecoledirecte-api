@@ -380,7 +380,26 @@ class EcoleDirecte:
         self.save_tokens(r)
         if r.json()["code"] == 520:
             return r.json()
-        return r.json()["data"]
+
+        data = r.json()["data"]
+
+        for matiere in data["matieres"]:
+            if "aFaire" in matiere:
+                parsed = self.parse_html_doc(matiere["aFaire"]["contenu"])
+
+                matiere["aFaire"]["parsed_contenu"] = parsed["parsed_text"]
+                matiere["aFaire"]["images"] = parsed["images"]
+
+                parsed = self.parse_html_doc(matiere["aFaire"]["contenuDeSeance"]["contenu"])
+                matiere["aFaire"]["contenuDeSeance"]["parsed_contenu"] = parsed["parsed_text"]
+                matiere["aFaire"]["contenuDeSeance"]["images"] = parsed["images"]
+
+            if "contenuDeSeance" in matiere:
+                parsed = self.parse_html_doc(matiere["contenuDeSeance"]["contenu"])
+                matiere["contenuDeSeance"]["parsed_contenu"] = parsed["parsed_text"]
+                matiere["contenuDeSeance"]["images"] = parsed["images"]
+
+        return data
 
     def get_devoirs(self):
         r = requests.post(
@@ -397,21 +416,8 @@ class EcoleDirecte:
 
         days = raw_devoirs.keys()
         for i, day in enumerate(days):
-            devoirs[day] = []
             day_devoirs = self.get_day_devoir(day)
-            for matiere in day_devoirs["matieres"]:
-                new_matiere_data = matiere.copy()
-
-                parsed = self.parse_html_doc(matiere["aFaire"]["contenu"])
-
-                new_matiere_data["aFaire"]["parsed_contenu"] = parsed["parsed_text"]
-                new_matiere_data["aFaire"]["images"] = parsed["images"]
-
-                parsed = self.parse_html_doc(new_matiere_data["aFaire"]["contenuDeSeance"]["contenu"])
-                new_matiere_data["aFaire"]["contenuDeSeance"]["parsed_contenu"] = parsed["parsed_text"]
-                new_matiere_data["aFaire"]["contenuDeSeance"]["images"] = parsed["images"]
-
-                devoirs[day].append(new_matiere_data)
+            devoirs[day] = day_devoirs["matieres"]
 
         return devoirs
 
@@ -479,3 +485,27 @@ class EcoleDirecte:
 
         res = requests.post(f"https://api.ecoledirecte.com/v3/cloud/E/{self.student_data.data["id"]}/visibility.awp?verbe=delete&v=4.104.9", verify=verify_requests, headers=self.get_base_headers(), data={"data": json.dumps(data)})
         self.save_tokens(res)
+
+    def calculate_moyenne(self, period_code, prevent_from_zero_division=True):
+        res = self.get_notes()
+        notes = res["notes"]
+
+        period_notes = list(filter(lambda x: x["codePeriode"] == period_code, notes))
+
+        total = 0
+        total_coef = 0
+        for note in period_notes:
+            try:
+                coef = float(note["coef"])
+                if coef == 0.0 and prevent_from_zero_division:
+                    coef = 1
+
+                actual_note = float(note["valeur"].replace(",", ".")) / float(note["noteSur"])
+
+                total += actual_note * coef
+                total_coef += coef
+
+            except ValueError:
+                pass
+
+        return total / total_coef * 20
