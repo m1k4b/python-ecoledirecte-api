@@ -23,7 +23,7 @@ from py_ecoledirecte import *
 
 **Puis initialisez un objet EcoleDirecte() avec l'identifiant et le mot de passe**
 ```python
-ed = EcoleDirecte(login="[identifiant]", password="[motdepasse]", cache_session=True)
+ed = EcoleDirecte(login="[identifiant]", password="[motdepasse]", cache_session=True, secret_key="cleSecrete") # secret_key est utilisé pour chiffrer les sessions enregistrées
 ```
 
 > [!NOTE]
