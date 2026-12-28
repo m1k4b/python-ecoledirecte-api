@@ -439,5 +439,22 @@ La fonction retournera alors un dictionnaire du même format que les dictionnair
 }
 ```
 
+**Calculer la moyenne générale**
+
+Sur un compte étudiant, EcoleDirecte ne donne pas la moyenne générale du trimestre actuel.
+Cependant, il est possible de la calculer, car toutes les notes obtenues sont disponibles, même sur un compte étudiant.
+
+Vous pourriez récupérer les notes avec `ed.get_notes()` et calculer manuellement la moyenne générale, mais la fonction intégrée `ed.calculate_moyenne(period_code: str, prevent_from_zero_division: bool = True)` rend cela plus facile et rapide.
+
+```python
+moyenne = ed.calculate_moyenne("A002") # A002 correspond au code de période du deuxième trimestre
+print(moyenne)
+```
+
+*Output :*
+```python
+18.33
+```
+
 > [!WARNING]
 > Ce projet n'est ni affilié, ni associé, ni approuvé par ÉcoleDirecte ou Aplim.
